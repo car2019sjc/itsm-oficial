@@ -1,22 +1,17 @@
-import React, { useState } from 'react';
+import { useState } from 'react';
 import { 
   BarChart3, 
-  Monitor, 
-  HardDrive, 
+  
   Users, 
   Clock, 
   UserCircle,
-  AlertOctagon,
   MapPin,
   History,
   AlertCircle,
-  PauseCircle,
-  Timer,
   Brain,
   UserCog,
-  FileText,
   PieChart,
-  TrendingUp,
+  MessageSquare,
   Target,
   LineChart,
   BarChart2,
@@ -26,17 +21,8 @@ import {
 } from 'lucide-react';
 import { AssociatedIndicatorsAnalysis } from './AssociatedIndicatorsAnalysis';
 import { WeekendIncidentsAnalysis } from './WeekendIncidentsAnalysis';
-import { SupportQueuesAnalysis } from './SupportQueuesAnalysis';
 import { N3MonthlyAnalysis } from './N3MonthlyAnalysis';
-
-// Adicione o tipo para os itens das seções
-interface DashboardSectionItem {
-  title: string;
-  description: string;
-  icon: any;
-  sectionKey?: string;
-  onClick: () => void;
-}
+import { AIIncidentChat } from './AIIncidentChat';
 
 // Atualize o tipo das seções
 interface DashboardSectionsProps {
@@ -80,10 +66,11 @@ export function DashboardSections({
   data,
   dateRange 
 }: DashboardSectionsProps) {
-  const [selectedSection, setSelectedSection] = useState<string | null>(null);
+  // const [selectedSection, setSelectedSection] = useState<string | null>(null);
   const [showAssociatedAnalysis, setShowAssociatedAnalysis] = useState(false);
   const [showWeekendAnalysis, setShowWeekendAnalysis] = useState(false);
   const [showN3FromPredictive, setShowN3FromPredictive] = useState(false);
+  const [showAIChat, setShowAIChat] = useState(false);
 
   const handleSectionClick = (section: string) => {
     if (section === 'weekend-incidents') {
@@ -260,6 +247,12 @@ export function DashboardSections({
           icon: Brain,
           sectionKey: "predictive",
           onClick: () => handleSectionClick("predictive")
+        },
+        {
+          title: "Chat IA – Consultas Livres",
+          description: "Pergunte em linguagem natural sobre os incidentes",
+          icon: MessageSquare,
+          onClick: () => setShowAIChat(true)
         }
       ]
     }
@@ -408,6 +401,14 @@ export function DashboardSections({
           incidents={data as any}
           dateRange={dateRange}
           onClose={() => setShowN3FromPredictive(false)}
+        />
+      )}
+
+      {showAIChat && (
+        <AIIncidentChat
+          incidents={data as any}
+          dateRange={dateRange}
+          onClose={() => setShowAIChat(false)}
         />
       )}
     </div>
