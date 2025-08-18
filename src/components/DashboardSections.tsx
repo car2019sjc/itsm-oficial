@@ -11,7 +11,6 @@ import {
   Brain,
   UserCog,
   PieChart,
-  MessageSquare,
   Target,
   LineChart,
   BarChart2,
@@ -22,7 +21,7 @@ import {
 import { AssociatedIndicatorsAnalysis } from './AssociatedIndicatorsAnalysis';
 import { WeekendIncidentsAnalysis } from './WeekendIncidentsAnalysis';
 import { N3MonthlyAnalysis } from './N3MonthlyAnalysis';
-import { AIIncidentChat } from './AIIncidentChat';
+// Removido AIIncidentChat a pedido do usuário
 
 // Atualize o tipo das seções
 interface DashboardSectionsProps {
@@ -70,7 +69,7 @@ export function DashboardSections({
   const [showAssociatedAnalysis, setShowAssociatedAnalysis] = useState(false);
   const [showWeekendAnalysis, setShowWeekendAnalysis] = useState(false);
   const [showN3FromPredictive, setShowN3FromPredictive] = useState(false);
-  const [showAIChat, setShowAIChat] = useState(false);
+  // Removido estado do Chat IA
 
   const handleSectionClick = (section: string) => {
     if (section === 'weekend-incidents') {
@@ -247,12 +246,6 @@ export function DashboardSections({
           icon: Brain,
           sectionKey: "predictive",
           onClick: () => handleSectionClick("predictive")
-        },
-        {
-          title: "Chat IA – Consultas Livres",
-          description: "Pergunte em linguagem natural sobre os incidentes",
-          icon: MessageSquare,
-          onClick: () => setShowAIChat(true)
         }
       ]
     }
@@ -404,13 +397,7 @@ export function DashboardSections({
         />
       )}
 
-      {showAIChat && (
-        <AIIncidentChat
-          incidents={data as any}
-          dateRange={dateRange}
-          onClose={() => setShowAIChat(false)}
-        />
-      )}
+      {/* Modal de Chat IA removido */}
     </div>
   );
 } 

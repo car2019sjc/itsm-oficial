@@ -1,17 +1,17 @@
 import React, { useMemo, useState } from "react";
 import { Card, CardContent, CardHeader, CardTitle } from "./ui/card";
-import { Button } from "./ui/button";
+// Button removido (não utilizado)
 import { Label } from "./ui/label";
 import { Input } from "./ui/input";
 import { Checkbox } from "./ui/checkbox";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "./ui/select";
-import { LineChart, Line, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, ReferenceLine } from "recharts";
+import { LineChart, Line, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, ReferenceLine, ReferenceDot } from "recharts";
 import { X } from 'lucide-react';
-import { motion, AnimatePresence } from "framer-motion";
+// framer-motion removido (não utilizado)
 import dayjs from "dayjs";
 import utc from "dayjs/plugin/utc";
 import timezone from "dayjs/plugin/timezone";
 import { Incident } from '../types/incident';
+import { upsertSnapshot, getSnapshot } from '../utils/backlogHistoryStore';
 
 dayjs.extend(utc);
 dayjs.extend(timezone);
@@ -37,18 +37,24 @@ export function BacklogModal({
   defaultMonth = dayjs().format("YYYY-MM"),
 }: BacklogModalProps) {
   // ================= UI STATE ================= (somente diário)
-  const viewMode = 'daily' as const;
   const [month, setMonth] = useState<string>(defaultMonth); // YYYY-MM
   const [cutoff, setCutoff] = useState<string>("08:00");
-  const [businessDaysOnly, setBusinessDaysOnly] = useState<boolean>(true);
-  const [showAllMonthDays, setShowAllMonthDays] = useState<boolean>(true);
-  const [fillWeekends, setFillWeekends] = useState<boolean>(true);
+  const [businessDaysOnly] = useState<boolean>(true);
+  const [showAllMonthDays] = useState<boolean>(true);
+  const [fillWeekends, setFillWeekends] = useState<boolean>(false);
   const [threshold, setThreshold] = useState<number>(18);
   const [isProcessing, setIsProcessing] = useState<boolean>(false);
 
   // ================ HELPERS ==================
   type Row = { Number: string; Opened: string; Updated: string; State: string };
-  type Pt = { date: string; backlog_08h: number; opened_volume: number; closed_volume: number };
+  type Pt = { 
+    date: string; 
+    backlog_08h: number; 
+    backlog_active_08h: number;
+    backlog_onhold_08h: number;
+    opened_volume: number; 
+    closed_volume: number 
+  };
 
   // Mantemos os modos independentes (diário vs semanal) para que mostrem gráficos distintos
 
@@ -58,7 +64,7 @@ export function BacklogModal({
       Number: incident.Number,
       Opened: incident.Opened,
       Updated: incident.Updated || incident.Opened,
-      State: incident.State?.toLowerCase() === 'fechado' || incident.State?.toLowerCase() === 'closed' ? 'closed' : 'open'
+      State: (incident.State || '').toLowerCase()
     }));
   }, [incidents]);
 
@@ -69,9 +75,7 @@ export function BacklogModal({
     return d.isValid() ? d : null;
   };
 
-  const closedDt = (row: Row) => {
-    return row.State?.toLowerCase() === "closed" ? toDate(row.Updated) : null;
-  };
+  // Função auxiliar closedDt removida (não utilizada)
 
   const isBusinessDay = (d: dayjs.Dayjs) => {
     const wd = d.day(); // 0 Sun .. 6 Sat
@@ -103,14 +107,24 @@ export function BacklogModal({
     return n;
   };
 
+  const isClosedState = (stateLower: string) => {
+    const s = (stateLower || '').toLowerCase();
+    return s.includes('closed') || s.includes('fechado') || s.includes('resolved') || s.includes('resolvido') || s.includes('cancel');
+  };
+
+  const isOnHoldState = (stateLower: string) => {
+    const s = (stateLower || '').toLowerCase();
+    return s.includes('on hold') || s.includes('hold') || s.includes('pending') || s.includes('aguard') || s.includes('pend');
+  };
+
   // Conta chamados fechados dentro da janela 08h→08h
   const countClosedInWindow = (rows: Row[], prevInstant: dayjs.Dayjs, instant: dayjs.Dayjs) => {
     let n = 0;
     const windowEnd = instant.valueOf();
     const windowStart = prevInstant.valueOf();
     for (const r of rows) {
-      // Considera fechado quando State === 'Closed' e Updated na janela
-      if ((r.State || '').toLowerCase() !== 'closed') continue;
+      // Considera fechado quando State indica fechado e Updated na janela
+      if (!isClosedState(r.State)) continue;
       const updated = toDate(r.Updated);
       if (!updated) continue;
       const t = updated.valueOf();
@@ -119,23 +133,40 @@ export function BacklogModal({
     return n;
   };
 
-  // Quantidade de chamados em backlog no instante (abertos até o instante e não fechados antes dele)
-  // Exclui chamados com status 'Hold' do cálculo de backlog
-  const backlogStockAt = (rows: Row[], instant: dayjs.Dayjs) => {
+  // Quantidade de chamados em backlog (ativos) no instante (abertos até o instante e não fechados antes dele)
+  // Considera APENAS estados (atuais) New/Assigned/In Progress (sem On Hold)
+  const backlogActiveStockAt = (rows: Row[], instant: dayjs.Dayjs) => {
     const t = instant.valueOf();
     let n = 0;
     for (const r of rows) {
       const opened = toDate(r.Opened);
       if (!opened) continue;
       if (opened.valueOf() > t) continue;
-      
-      // Excluir chamados com status 'Hold' do backlog
-      const state = r.State?.toLowerCase() || '';
-      if (state.includes('hold') || state.includes('pending') || state.includes('aguardando')) {
-        continue;
-      }
-      
-      const closed = r.State?.toLowerCase() === 'closed' ? toDate(r.Updated) : null;
+
+      const state = (r.State || '').toLowerCase();
+      const allowed = ['new','assigned','in progress','novo','atribu','em andamento','em progresso'];
+      const isAllowed = allowed.some(s => state.includes(s));
+      if (!isAllowed) continue;
+
+      const closed = isClosedState(state) ? toDate(r.Updated) : null;
+      if (!closed || closed.valueOf() > t) n++;
+    }
+    return n;
+  };
+
+  // Quantidade de chamados On Hold no instante
+  const backlogOnHoldStockAt = (rows: Row[], instant: dayjs.Dayjs) => {
+    const t = instant.valueOf();
+    let n = 0;
+    for (const r of rows) {
+      const opened = toDate(r.Opened);
+      if (!opened) continue;
+      if (opened.valueOf() > t) continue;
+
+      const state = (r.State || '').toLowerCase();
+      if (!isOnHoldState(state)) continue;
+
+      const closed = isClosedState(state) ? toDate(r.Updated) : null;
       if (!closed || closed.valueOf() > t) n++;
     }
     return n;
@@ -167,9 +198,13 @@ export function BacklogModal({
     const seriesBD: Pt[] = days.map((d) => {
       const instant = d.hour(hh).minute(mm).second(0).millisecond(0);
       const prevInstant = getPreviousInstant(instant, opts.businessOnly).hour(hh).minute(mm).second(0).millisecond(0);
+      const active = backlogActiveStockAt(rows, instant);
+      const onHold = backlogOnHoldStockAt(rows, instant);
       return { 
         date: d.format("YYYY-MM-DD"), 
-        backlog_08h: backlogStockAt(rows, instant),
+        backlog_08h: active + onHold,
+        backlog_active_08h: active,
+        backlog_onhold_08h: onHold,
         opened_volume: countOpenedInWindow(rows, prevInstant, instant),
         closed_volume: countClosedInWindow(rows, prevInstant, instant)
       };
@@ -183,21 +218,31 @@ export function BacklogModal({
 
     const mapBacklog = new Map(seriesBD.map((p) => [p.date, p.backlog_08h]));
     const mapOpened = new Map(seriesBD.map((p) => [p.date, p.opened_volume]));
+    const mapActive = new Map(seriesBD.map((p) => [p.date, p.backlog_active_08h]));
+    const mapOnHold = new Map(seriesBD.map((p) => [p.date, p.backlog_onhold_08h]));
     // Ajustaremos 'closed' pela identidade: backlog_t = backlog_{t-1} + opened_t - closed_t
     let lastBacklog = 0; // para herdar em fins de semana
+    let lastActive = 0;
+    let lastOnHold = 0;
     let prevBacklogForIdentity: number | null = null;
     const full: Pt[] = allDays.map((d) => {
       const key = d.format("YYYY-MM-DD");
       let backlogVal: number;
+      let activeVal: number;
+      let onHoldVal: number;
       let openedVal: number;
       let closedVal: number = 0;
       if (mapBacklog.has(key)) {
         backlogVal = mapBacklog.get(key)!;
         lastBacklog = backlogVal;
         openedVal = mapOpened.get(key) ?? 0;
+        activeVal = mapActive.get(key) ?? 0;
+        onHoldVal = mapOnHold.get(key) ?? 0;
       } else {
         backlogVal = opts.fillWeekends ? lastBacklog : 0;
         openedVal = 0; // volume de aberturas em fds exibido como 0
+        activeVal = opts.fillWeekends ? lastActive : 0;
+        onHoldVal = opts.fillWeekends ? lastOnHold : 0;
       }
       // Ajuste coerência: fechado = backlog_{t-1} + aberto_t - backlog_t
       if (prevBacklogForIdentity === null) {
@@ -206,7 +251,16 @@ export function BacklogModal({
         closedVal = Math.max(0, prevBacklogForIdentity + openedVal - backlogVal);
       }
       prevBacklogForIdentity = backlogVal;
-      return { date: key, backlog_08h: backlogVal, opened_volume: openedVal, closed_volume: closedVal };
+      lastActive = activeVal;
+      lastOnHold = onHoldVal;
+      return { 
+        date: key, 
+        backlog_08h: backlogVal, 
+        backlog_active_08h: activeVal,
+        backlog_onhold_08h: onHoldVal,
+        opened_volume: openedVal, 
+        closed_volume: closedVal 
+      };
     });
 
     return full;
@@ -242,6 +296,22 @@ export function BacklogModal({
           
           const mean = pts.length ? pts.reduce((a, b) => a + b.backlog_08h, 0) / pts.length : 0;
           setSeries({ points: pts, mean });
+
+          // Persistir snapshot de hoje às HH:mm (se existir ponto para hoje)
+          try {
+            const todayKey = dayjs.tz().format('YYYY-MM-DD');
+            const todayPoint = pts.find(p => p.date === todayKey);
+            if (todayPoint) {
+              upsertSnapshot(
+                todayKey, 
+                todayPoint.backlog_08h, 
+                cutoff, 
+                'America/Sao_Paulo',
+                todayPoint.backlog_active_08h,
+                todayPoint.backlog_onhold_08h
+              );
+            }
+          } catch {}
         } catch (error) {
           console.error('Erro ao processar dados do backlog:', error);
           setSeries({ points: [], mean: 0 });
@@ -397,7 +467,7 @@ export function BacklogModal({
                         <Tooltip 
                           formatter={(v: any, n: any, props: any) => {
                             const key = props?.dataKey as string | undefined;
-                            const seriesName = key === 'opened_volume' ? 'backlog 08h' : (props?.name || n);
+                            const seriesName = key === 'backlog_08h' ? 'backlog 08h' : (props?.name || n);
                             return [v, seriesName];
                           }} 
                           labelFormatter={(l) => dayjs(l).isValid() ? dayjs(l).format("DD/MM/YYYY") : l}
@@ -416,20 +486,66 @@ export function BacklogModal({
                           strokeDasharray="8 4" 
                           label={{ 
                             value: `Meta: ${threshold}`, 
-                            position: "topRight", 
+                            position: "right", 
                             fill: "#10B981",
                             fontSize: 12,
                             fontWeight: "bold"
                           }} 
                         />
-                        {/* Linha de Abertos 08h-08h (azul) */}
+                        {/* Linha de Backlog total 08h (azul) */}
                         <Line 
                           type="monotone" 
-                          dataKey="opened_volume" 
+                          dataKey="backlog_08h" 
                           stroke="#3B82F6"
                           strokeWidth={2} 
                           dot={{ fill: '#3B82F6', strokeWidth: 2 }}
                           name="backlog 08h"
+                          isAnimationActive={false}
+                          label={({ x, y, value }) => (
+                            <text 
+                              x={x} 
+                              y={y - 10} 
+                              textAnchor="middle" 
+                              fill="#3B82F6" 
+                              fontSize={11}
+                              fontWeight="bold"
+                            >
+                              {value}
+                            </text>
+                          )}
+                        />
+                        {/* Destacar o ponto do dia atual com um marcador amarelo */}
+                        <ReferenceDot
+                          ifOverflow="hidden"
+                          x={dayjs.tz().format('YYYY-MM-DD')}
+                          y={(() => {
+                            const todayKey = dayjs.tz().format('YYYY-MM-DD');
+                            const p = series.points.find(pt => pt.date === todayKey);
+                            return p ? p.backlog_08h : undefined;
+                          })()}
+                          r={5}
+                          fill="#FBBF24"
+                          stroke="#F59E0B"
+                          isFront
+                        />
+                        {/* Linha de Backlog (Ativos) 08h (verde-água) */}
+                        <Line 
+                          type="monotone" 
+                          dataKey="backlog_active_08h" 
+                          stroke="#22D3EE"
+                          strokeWidth={2} 
+                          dot={{ fill: '#22D3EE', strokeWidth: 2 }}
+                          name="backlog ativo 08h"
+                          isAnimationActive={false} 
+                        />
+                        {/* Linha de Backlog (On Hold) 08h (amarelo) */}
+                        <Line 
+                          type="monotone" 
+                          dataKey="backlog_onhold_08h" 
+                          stroke="#FBBF24"
+                          strokeWidth={2} 
+                          dot={{ fill: '#FBBF24', strokeWidth: 2 }}
+                          name="backlog on hold 08h"
                           isAnimationActive={false} 
                         />
                         {/* Linha de fechados removida */}

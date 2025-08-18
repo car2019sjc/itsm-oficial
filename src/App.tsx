@@ -21,6 +21,7 @@ import { PendingIncidentsModal } from './components/PendingIncidentsModal';
 import { OnHoldIncidentsModal } from './components/OnHoldIncidentsModal';
 import { OutOfRuleIncidentsModal } from './components/OutOfRuleIncidentsModal';
 import { BacklogModal } from './components/BacklogModal';
+import { BacklogIncidentsModal } from './components/BacklogIncidentsModal';
 import { SupportQueuesAnalysis } from './components/SupportQueuesAnalysis';
 import { CategoryHistoryAnalysis } from './components/CategoryHistoryAnalysis';
 import { AIAnalyst } from './components/AIAnalyst';
@@ -76,6 +77,7 @@ import { TopIncidentsByStringAssociado } from './components/TopIncidentsByString
 import { MonthlyVariation } from './components/MonthlyVariation';
 import { MonthlyLocationVariation } from './components/MonthlyLocationVariation';
 import { CalendarSelector } from './components/CalendarSelector';
+// Removido AIIncidentChat a pedido do usuário
 
 /**
  * ===================== CALENDÁRIO GLOBAL DO DASHBOARD =====================
@@ -142,6 +144,7 @@ function App() {
   const [showOnHoldIncidents, setShowOnHoldIncidents] = useState(false);
   const [showOutOfRuleIncidents, setShowOutOfRuleIncidents] = useState(false);
   const [showBacklog, setShowBacklog] = useState(false);
+  const [showBacklogIncidents, setShowBacklogIncidents] = useState(false);
   const [showCategoryHistoryAnalysis, setShowCategoryHistoryAnalysis] = useState(false);
   const [showAIAnalyst, setShowAIAnalyst] = useState(false);
   const [showShiftHistory, setShowShiftHistory] = useState(false);
@@ -168,6 +171,7 @@ function App() {
   const [showMainCalendar, setShowMainCalendar] = useState(false);
   const calendarButtonRef = useRef<HTMLButtonElement>(null);
   const calendarPopoverRef = useRef<HTMLDivElement>(null);
+  // Removido estado do Chat IA
 
   // Log de montagem inicial (só executa uma vez)
   React.useEffect(() => {
@@ -861,6 +865,7 @@ function App() {
                     <Calendar className="h-5 w-5" />
                     <span>Selecionar Período</span>
                   </button>
+                  {/* Botão de Chat IA removido */}
                   {showMainCalendar && (
                     <div
                       ref={calendarPopoverRef}
@@ -881,13 +886,22 @@ function App() {
               </div>
               <div>
                 <div className="text-xs uppercase tracking-wide text-gray-400 mb-1">Análises Backlog</div>
-                <button
-                  onClick={() => setShowBacklog(true)}
-                  className="flex items-center gap-2 px-4 py-2 bg-purple-600 hover:bg-purple-700 text-white rounded-lg transition-colors shadow-sm"
-                >
-                  <BarChart3 className="h-5 w-5" />
-                  <span>Backlog</span>
-                </button>
+                <div className="flex flex-col gap-2">
+                  <button
+                    onClick={() => setShowBacklog(true)}
+                    className="flex items-center gap-2 px-4 py-2 bg-purple-600 hover:bg-purple-700 text-white rounded-lg transition-colors shadow-sm"
+                  >
+                    <BarChart3 className="h-5 w-5" />
+                    <span>Backlog (Histórico)</span>
+                  </button>
+                  <button
+                    onClick={() => setShowBacklogIncidents(true)}
+                    className="flex items-center gap-2 px-4 py-2 bg-indigo-600 hover:bg-indigo-700 text-white rounded-lg transition-colors shadow-sm"
+                  >
+                    <BarChart3 className="h-5 w-5" />
+                    <span>Backlog (Lista de Incidentes)</span>
+                  </button>
+                </div>
               </div>
             </div>
 
@@ -1165,12 +1179,21 @@ function App() {
               />
             )}
 
+            {showBacklogIncidents && (
+              <BacklogIncidentsModal
+                incidents={filteredIncidents}
+                onClose={() => setShowBacklogIncidents(false)}
+              />
+            )}
+
             {selectedIncident && (
               <IncidentDetails
                 incident={selectedIncident}
                 onClose={handleCloseIncidentDetails}
               />
             )}
+
+            {/* Modal de Chat IA removido */}
           </div>
         )}
       </main>
