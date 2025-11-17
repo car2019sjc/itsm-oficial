@@ -1,9 +1,11 @@
 import React, { useState } from 'react';
-import { X, Eye } from 'lucide-react';
+import { X, Eye, Brain } from 'lucide-react';
 import type { Incident } from '../types/incident';
 import { format } from 'date-fns';
 import { ptBR } from 'date-fns/locale';
 import { normalizePriority, getIncidentState, formatIncidentDate } from '../utils/incidentUtils';
+import { AIAnalysisModal } from './AIAnalysisModal';
+import { analyzeIncidentsByAnalyst } from '../services/aiAnalystIncidentsService';
 
 interface IncidentModalProps {
   incidents: Incident[];
@@ -26,6 +28,23 @@ const formatDate = (dateStr: string) => {
 
 export function IncidentModal({ incidents, user, onClose, startDate, endDate }: IncidentModalProps) {
   const [selectedIncident, setSelectedIncident] = useState<Incident | null>(null);
+  const [showAIAnalysis, setShowAIAnalysis] = useState(false);
+  const [aiAnalysis, setAIAnalysis] = useState<any>(null);
+  const [aiLoading, setAILoading] = useState(false);
+
+  const handleAnalyzeWithAI = async () => {
+    try {
+      setAILoading(true);
+      setShowAIAnalysis(true);
+      const analysis = await analyzeIncidentsByAnalyst(incidents, user);
+      setAIAnalysis(analysis);
+    } catch (error) {
+      console.error('Erro na análise de IA (associado):', error);
+      setAIAnalysis(null);
+    } finally {
+      setAILoading(false);
+    }
+  };
 
   return (
     <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50">
@@ -49,7 +68,20 @@ export function IncidentModal({ incidents, user, onClose, startDate, endDate }: 
         </div>
 
         <div className="p-6 overflow-auto max-h-[calc(90vh-8rem)]">
-          <div className="rounded-xl bg-[#1C2333] p-2">
+          <div className="rounded-xl bg-[#1C2333] p-4">
+            <div className="flex items-center justify-between mb-3">
+              <p className="text-sm text-gray-300">
+                Lista de incidentes deste associado no período selecionado.
+              </p>
+              <button
+                onClick={handleAnalyzeWithAI}
+                className="flex items-center gap-2 px-4 py-2 rounded bg-orange-500 text-white hover:bg-orange-600 transition-colors text-sm"
+                disabled={incidents.length === 0 || aiLoading}
+              >
+                <Brain className="h-4 w-4" />
+                {aiLoading ? 'Analisando...' : 'Analisar com IA'}
+              </button>
+            </div>
             <table className="w-full text-sm">
               <thead>
                 <tr className="text-gray-300 border-b border-[#232B41]">
@@ -217,6 +249,19 @@ export function IncidentModal({ incidents, user, onClose, startDate, endDate }: 
           </div>
         </div>
       )}
+      <AIAnalysisModal
+        isOpen={showAIAnalysis}
+        onClose={() => {
+          setShowAIAnalysis(false);
+          setAILoading(false);
+        }}
+        categoria={`Associado: ${user}`}
+        subcategoria={undefined}
+        stringAssociado={undefined}
+        analysis={aiAnalysis}
+        loading={aiLoading}
+        incidents={incidents}
+      />
     </div>
   );
 } 

@@ -1,5 +1,5 @@
 import React, { useState, useMemo, useEffect } from 'react';
-import { BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, Legend, ResponsiveContainer, Cell } from 'recharts';
+import { BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, Legend, ResponsiveContainer, Cell, LabelList, LineChart, Line } from 'recharts';
 import { ChevronLeft, ExternalLink, Brain } from 'lucide-react';
 import { Incident } from '../types/incident';
 import { AIAnalysisModal } from './AIAnalysisModal';
@@ -41,7 +41,7 @@ export const TopIncidentsByStringAssociado: React.FC<Props> = ({ incidents, onBa
   const [stringAssociado, setStringAssociado] = useState<string | null>(null);
   const [topN, setTopN] = useState(10);
   const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
+  const [error] = useState<string | null>(null);
   const [showAIAnalysis, setShowAIAnalysis] = useState(false);
   const [aiAnalysis, setAIAnalysis] = useState<any>(null);
   const [aiLoading, setAILoading] = useState(false);
@@ -49,6 +49,8 @@ export const TopIncidentsByStringAssociado: React.FC<Props> = ({ incidents, onBa
   const [selectedCategory, setSelectedCategory] = useState<string | null>(null);
   const [selectedSubcategory, setSelectedSubcategory] = useState<string | null>(null);
   const [showSubcategorySelect, setShowSubcategorySelect] = useState(false);
+  const [showStringSelect, setShowStringSelect] = useState(false);
+  const [selectedStringAI, setSelectedStringAI] = useState<string | null>(null);
 
   useEffect(() => {
     setLoading(false);
@@ -112,13 +114,118 @@ export const TopIncidentsByStringAssociado: React.FC<Props> = ({ incidents, onBa
     );
   }, [categoria, subcategoria, stringAssociado, incidents]);
 
+  // Série mensal para o contexto atual (categoria/subcategoria/string)
+  function buildMonthlySeries(filterFn: (inc: Incident) => boolean) {
+    const buckets: Record<string, number> = {};
+    incidents.filter(filterFn).forEach(inc => {
+      if (!inc.Opened) return;
+      const date = new Date(inc.Opened);
+      if (isNaN(date.getTime())) return;
+      const year = date.getFullYear();
+      const month = String(date.getMonth() + 1).padStart(2, '0');
+      const key = `${year}-${month}`;
+      buckets[key] = (buckets[key] || 0) + 1;
+    });
+    return Object.entries(buckets)
+      .sort((a, b) => a[0].localeCompare(b[0]))
+      .map(([key, value]) => {
+        const [year, month] = key.split('-');
+        return {
+          monthLabel: `${month}/${year}`,
+          value
+        };
+      });
+  }
+
+  const monthlyData = useMemo(() => {
+    if (!categoria) {
+      // Todas as categorias
+      return buildMonthlySeries(() => true);
+    }
+    if (categoria && !subcategoria) {
+      // Por categoria
+      return buildMonthlySeries(
+        inc => (inc.Category?.trim() || 'Não Definido') === categoria
+      );
+    }
+    if (categoria && subcategoria && !stringAssociado) {
+      // Por categoria + subcategoria
+      return buildMonthlySeries(
+        inc =>
+          (inc.Category?.trim() || 'Não Definido') === categoria &&
+          ((inc.Subcategory?.trim() || inc.ResolutionSubcategory?.trim() || 'Não Definido') === subcategoria)
+      );
+    }
+    if (categoria && subcategoria && stringAssociado) {
+      // Por categoria + subcategoria + string associada
+      return buildMonthlySeries(
+        inc =>
+          (inc.Category?.trim() || 'Não Definido') === categoria &&
+          ((inc.Subcategory?.trim() || inc.ResolutionSubcategory?.trim() || 'Não Definido') === subcategoria) &&
+          ((inc.StringAssociado?.trim() || 'Não Definido') === stringAssociado)
+      );
+    }
+    return [];
+  }, [incidents, categoria, subcategoria, stringAssociado]);
+
+  const MonthlyEvolutionCard: React.FC = () => {
+    if (!monthlyData || monthlyData.length === 0) return null;
+    return (
+      <div className="mt-6 bg-[#0F172A] rounded-lg p-4">
+        <h3 className="text-lg font-semibold text-white mb-2">Evolução mensal de chamados</h3>
+        <div className="h-64">
+          <ResponsiveContainer width="100%" height="100%">
+            <LineChart data={monthlyData}>
+              <CartesianGrid vertical={true} horizontal={false} stroke="#374151" strokeDasharray="3 3" />
+              <XAxis
+                dataKey="monthLabel"
+                tick={{ fill: '#ffffff', fontSize: 11 }}
+                axisLine={{ stroke: '#ffffff' }}
+                tickLine={{ stroke: '#ffffff' }}
+              />
+              <YAxis
+                tick={{ fill: '#ffffff', fontSize: 11 }}
+                axisLine={{ stroke: '#ffffff' }}
+                tickLine={{ stroke: '#ffffff' }}
+              />
+              <Line
+                type="monotone"
+                dataKey="value"
+                stroke="#3b82f6"
+                strokeWidth={2}
+                dot={{ r: 3 }}
+                activeDot={{ r: 5 }}
+              >
+                <LabelList
+                  dataKey="value"
+                  position="top"
+                  style={{ fill: '#ffffff', fontSize: 12, fontWeight: 600 }}
+                />
+              </Line>
+            </LineChart>
+          </ResponsiveContainer>
+        </div>
+      </div>
+    );
+  };
+
   // Função utilitária para altura dinâmica
   function getChartHeight(dataLength: number) {
-    if (dataLength <= 5) return 260;
-    if (dataLength <= 10) return 320;
-    if (dataLength <= 15) return 380;
-    if (dataLength <= 20) return 440;
-    return 500;
+    if (dataLength <= 5) return 320;
+    if (dataLength <= 10) return 400;
+    if (dataLength <= 15) return 480;
+    if (dataLength <= 20) return 560;
+    return 620;
+  }
+
+  function getBarSpacing(dataLength: number) {
+    if (dataLength <= 5) {
+      return { barGap: 8, barCategoryGap: '15%' };
+    }
+    if (dataLength <= 10) {
+      return { barGap: 6, barCategoryGap: '12%' };
+    }
+    return { barGap: 4, barCategoryGap: '8%' };
   }
 
   const handleAIAnalysis = () => {
@@ -127,6 +234,7 @@ export const TopIncidentsByStringAssociado: React.FC<Props> = ({ incidents, onBa
 
   const handleCategorySelect = async (category: string) => {
     setSelectedCategory(category);
+    setSelectedStringAI(null);
     setShowCategorySelect(false);
     setAILoading(true);
     setShowAIAnalysis(true);
@@ -147,7 +255,31 @@ export const TopIncidentsByStringAssociado: React.FC<Props> = ({ incidents, onBa
   const handleCloseAIAnalysis = () => {
     setShowAIAnalysis(false);
     setSelectedCategory(null);
+    setSelectedStringAI(null);
     setAIAnalysis(null);
+  };
+
+  const handleStringAIAnalysis = async (stringName: string) => {
+    if (!categoria || !subcategoria) return;
+    setSelectedSubcategory(subcategoria);
+    setSelectedStringAI(stringName);
+    setShowStringSelect(false);
+    setAILoading(true);
+    setShowAIAnalysis(true);
+    try {
+      const analysis = await analyzeTopIncidentsByStringAssociado(
+        incidents,
+        categoria,
+        subcategoria,
+        stringName
+      );
+      setAIAnalysis(analysis);
+    } catch (error) {
+      console.error('Erro na análise de IA:', error);
+      setAIAnalysis(null);
+    } finally {
+      setAILoading(false);
+    }
   };
 
   if (loading) {
@@ -200,6 +332,7 @@ export const TopIncidentsByStringAssociado: React.FC<Props> = ({ incidents, onBa
             </div>
           ))}
         </div>
+        <MonthlyEvolutionCard />
       </div>
     );
   }
@@ -207,38 +340,123 @@ export const TopIncidentsByStringAssociado: React.FC<Props> = ({ incidents, onBa
   // Nível 3: String Associado
   if (categoria && subcategoria) {
     const chartHeight = getChartHeight(stringsAssociadoData.length);
+    const spacingStrings = getBarSpacing(stringsAssociadoData.length);
     return (
       <div className="p-4">
-        <div className="flex items-center gap-2 mb-4">
-          <button onClick={() => setSubcategoria(null)} className="p-2 hover:bg-gray-100 rounded-full">
-            <ChevronLeft className="w-6 h-6" />
+        <div className="flex items-center justify-between mb-4">
+          <div className="flex items-center gap-2">
+            <button onClick={() => setSubcategoria(null)} className="p-2 hover:bg-gray-100 rounded-full">
+              <ChevronLeft className="w-6 h-6" />
+            </button>
+            <h2 className="text-xl font-semibold">Strings Associadas: {subcategoria}</h2>
+          </div>
+          <button
+            onClick={() => setShowStringSelect(true)}
+            className="flex items-center gap-2 px-4 py-2 rounded bg-orange-500 text-white hover:bg-orange-600 transition-colors disabled:opacity-50"
+            disabled={stringsAssociadoData.length === 0}
+          >
+            <Brain className="w-5 h-5" />
+            Analisar com IA
           </button>
-          <h2 className="text-xl font-semibold">Strings Associadas: {subcategoria}</h2>
         </div>
         <div className="flex gap-2 mb-4 justify-end">
           <button onClick={() => setTopN(5)} className="px-3 py-1 rounded bg-blue-500 text-white">Top 5</button>
           <button onClick={() => setTopN(10)} className="px-3 py-1 rounded bg-blue-500 text-white">Top 10</button>
-          <button onClick={() => setTopN(20)} className="px-3 py-1 rounded bg-blue-500 text-white">Top 20</button>
         </div>
         <div style={{ height: chartHeight + 'px' }}>
           <ResponsiveContainer width="100%" height="100%">
-            <BarChart data={stringsAssociadoData} barCategoryGap={stringsAssociadoData.length === 1 ? '40%' : '20%'} barGap={20}>
+            <BarChart 
+              data={stringsAssociadoData.map(item => ({
+                ...item,
+                name: item.name || 'Não definido',
+              }))} 
+              layout="vertical"
+              barCategoryGap={spacingStrings.barCategoryGap}
+              barGap={spacingStrings.barGap}
+              margin={{ top: 20, right: 40, left: 60, bottom: 20 }}
+            >
               <CartesianGrid strokeDasharray="3 3" />
-              <XAxis dataKey="name" angle={-45} textAnchor="end" height={100} interval={0} />
-              <YAxis />
-              <Tooltip wrapperStyle={{ zIndex: 1000 }} formatter={(value: number, name: string) => [`${value} chamados`, name]} />
-              <Legend />
-              <Bar dataKey="value" name="Quantidade de Chamados" fill="#3b82f6" onClick={(_, idx) => setStringAssociado(stringsAssociadoData[idx].name)} cursor="pointer">
-                {stringsAssociadoData.map((entry, index) => (
+              <XAxis 
+                type="number"
+                tick={{ fontSize: 11.5, fill: '#ffffff', fontWeight: 'normal' }}
+                axisLine={{ stroke: '#ffffff' }}
+                tickLine={{ stroke: '#ffffff' }}
+              />
+              <YAxis 
+                type="category"
+                dataKey="name"
+                tick={{ fontSize: 11.5, fill: '#ffffff', fontWeight: 'normal' }}
+                axisLine={{ stroke: '#ffffff' }}
+                tickLine={{ stroke: '#ffffff' }}
+                interval={0}
+                width={320}
+              />
+              <Tooltip 
+                wrapperStyle={{ zIndex: 1000 }} 
+                formatter={(value: number, name: string) => [`${value} chamados`, name]}
+                labelFormatter={(label) => `${label}`}
+              />
+              <Legend 
+                wrapperStyle={{ paddingTop: '10px' }} 
+                iconType="rect"
+              />
+              <Bar 
+                dataKey="value" 
+                name="Quantidade de Chamados" 
+                fill="#3b82f6" 
+                onClick={(_, idx) => setStringAssociado(stringsAssociadoData[idx].name)} 
+                cursor="pointer"
+              >
+                {stringsAssociadoData.map((_, index) => (
                   <Cell key={`cell-${index}`} fill={COLORS[index % COLORS.length]} />
                 ))}
+                <LabelList
+                  dataKey="value"
+                  position="right"
+                  style={{ fill: '#ffffff', fontSize: 12, fontWeight: 600 }}
+                />
               </Bar>
             </BarChart>
           </ResponsiveContainer>
         </div>
+        <MonthlyEvolutionCard />
+        {showStringSelect && (
+          <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50">
+            <div className="bg-[#1E293B] rounded-lg p-6 w-full max-w-md">
+              <h2 className="text-lg font-medium mb-4">Escolha uma string associada para análise</h2>
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                {stringsAssociadoData.map(str => (
+                  <button
+                    key={str.name}
+                    onClick={() => handleStringAIAnalysis(str.name)}
+                    className="px-4 py-2 rounded bg-blue-600 text-white hover:bg-blue-700 transition-colors w-full text-left"
+                  >
+                    {str.name} <span className="text-xs text-gray-200 ml-2">({str.value} chamados)</span>
+                  </button>
+                ))}
+              </div>
+              <button
+                onClick={() => setShowStringSelect(false)}
+                className="mt-6 px-4 py-2 rounded bg-gray-500 text-white hover:bg-gray-600 w-full"
+              >
+                Cancelar
+              </button>
+            </div>
+          </div>
+        )}
         {stringsAssociadoData.length === 1 && (
           <div className="text-gray-400 mt-4">Apenas uma string associada encontrada para esta subcategoria.</div>
         )}
+        <AIAnalysisModal
+          isOpen={showAIAnalysis}
+          onClose={handleCloseAIAnalysis}
+          categoria={categoria || ''}
+          subcategoria={subcategoria || undefined}
+          stringAssociado={selectedStringAI || undefined}
+          analysis={aiAnalysis}
+          loading={aiLoading}
+          incidents={incidents}
+        />
       </div>
     );
   }
@@ -246,14 +464,15 @@ export const TopIncidentsByStringAssociado: React.FC<Props> = ({ incidents, onBa
   // Nível 2: Subcategoria
   if (categoria) {
     const chartHeight = getChartHeight(subcategoriasData.length);
+    const spacingSub = getBarSpacing(subcategoriasData.length);
     return (
       <div className="p-4">
         <div className="flex items-center justify-between mb-4">
           <div className="flex items-center gap-2">
-            <button onClick={() => setCategoria(null)} className="p-2 hover:bg-gray-100 rounded-full">
-              <ChevronLeft className="w-6 h-6" />
-            </button>
-            <h2 className="text-xl font-semibold">Subcategorias: {categoria}</h2>
+          <button onClick={() => setCategoria(null)} className="p-2 hover:bg-gray-100 rounded-full">
+            <ChevronLeft className="w-6 h-6" />
+          </button>
+          <h2 className="text-xl font-normal">Subcategorias: {categoria}</h2>
           </div>
           <button
             onClick={() => setShowSubcategorySelect(true)}
@@ -266,32 +485,62 @@ export const TopIncidentsByStringAssociado: React.FC<Props> = ({ incidents, onBa
         <div className="flex gap-2 mb-4 justify-end">
           <button onClick={() => setTopN(5)} className="px-3 py-1 rounded bg-blue-500 text-white">Top 5</button>
           <button onClick={() => setTopN(10)} className="px-3 py-1 rounded bg-blue-500 text-white">Top 10</button>
-          <button onClick={() => setTopN(20)} className="px-3 py-1 rounded bg-blue-500 text-white">Top 20</button>
         </div>
         <div style={{ height: chartHeight + 'px' }}>
           <ResponsiveContainer width="100%" height="100%">
-            <BarChart data={subcategoriasData} barCategoryGap={subcategoriasData.length === 1 ? '40%' : '20%'} barGap={20}>
+            <BarChart 
+              data={subcategoriasData.map(item => ({
+                ...item,
+                name: item.name || 'Não definido',
+              }))} 
+              layout="vertical"
+              barCategoryGap={spacingSub.barCategoryGap}
+              barGap={spacingSub.barGap}
+              margin={{ top: 20, right: 40, left: 80, bottom: 20 }}
+            >
               <CartesianGrid strokeDasharray="3 3" />
               <XAxis 
-                dataKey="name" 
-                angle={-45} 
-                textAnchor="end" 
-                height={100} 
-                interval={0} 
-                tick={{ fill: '#ffffff' }}
+                type="number"
+                tick={{ fill: '#ffffff', fontSize: 13.5, fontWeight: 'normal' }}
                 axisLine={{ stroke: '#ffffff' }}
                 tickLine={{ stroke: '#ffffff' }}
               />
-              <YAxis />
-              <Tooltip wrapperStyle={{ zIndex: 1000 }} formatter={(value: number, name: string) => [`${value} chamados`, name]} />
-              <Legend />
-              <Bar dataKey="value" name="Quantidade de Chamados" fill="#3b82f6" onClick={(_, idx) => {
-                setSubcategoria(subcategoriasData[idx].name);
-                setSelectedSubcategory(subcategoriasData[idx].name);
-              }} cursor="pointer">
-                {subcategoriasData.map((entry, index) => (
+              <YAxis 
+                type="category"
+                dataKey="name"
+                tick={{ fontSize: 13.5, fill: '#ffffff', fontWeight: 'normal' }}
+                axisLine={{ stroke: '#ffffff' }}
+                tickLine={{ stroke: '#ffffff' }}
+                interval={0}
+                width={340}
+              />
+              <Tooltip 
+                wrapperStyle={{ zIndex: 1000 }} 
+                formatter={(value: number, name: string) => [`${value} chamados`, name]}
+                labelFormatter={(label) => `${label}`}
+              />
+              <Legend 
+                wrapperStyle={{ paddingTop: '10px' }} 
+                iconType="rect"
+              />
+              <Bar 
+                dataKey="value" 
+                name="Quantidade de Chamados" 
+                fill="#3b82f6" 
+                onClick={(_, idx) => {
+                  setSubcategoria(subcategoriasData[idx].name);
+                  setSelectedSubcategory(subcategoriasData[idx].name);
+                }} 
+                cursor="pointer"
+              >
+                {subcategoriasData.map((_, index) => (
                   <Cell key={`cell-${index}`} fill={COLORS[index % COLORS.length]} />
                 ))}
+                <LabelList
+                  dataKey="value"
+                  position="right"
+                  style={{ fill: '#ffffff', fontSize: 12, fontWeight: 600 }}
+                />
               </Bar>
             </BarChart>
           </ResponsiveContainer>
@@ -302,13 +551,14 @@ export const TopIncidentsByStringAssociado: React.FC<Props> = ({ incidents, onBa
         {showSubcategorySelect && (
           <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50">
             <div className="bg-[#1E293B] rounded-lg p-6 w-full max-w-md">
-              <h2 className="text-lg font-bold mb-4">Escolha uma subcategoria para análise</h2>
+              <h2 className="text-lg font-medium mb-4">Escolha uma subcategoria para análise</h2>
               <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
                 {subcategoriasData.map(subcat => (
                   <button
                     key={subcat.name}
                     onClick={async () => {
                       setSelectedSubcategory(subcat.name);
+                      setSelectedStringAI(null);
                       setShowSubcategorySelect(false);
                       setAILoading(true);
                       setShowAIAnalysis(true);
@@ -346,7 +596,7 @@ export const TopIncidentsByStringAssociado: React.FC<Props> = ({ incidents, onBa
           onClose={handleCloseAIAnalysis}
           categoria={categoria}
           subcategoria={selectedSubcategory || subcategoria || undefined}
-          stringAssociado={undefined}
+          stringAssociado={selectedStringAI || undefined}
           analysis={aiAnalysis}
           loading={aiLoading}
           incidents={incidents}
@@ -356,6 +606,7 @@ export const TopIncidentsByStringAssociado: React.FC<Props> = ({ incidents, onBa
   }
 
   // Nível 1: Categoria
+  const spacingCategories = getBarSpacing(categoriasData.length);
   return (
     <div className="p-4">
       <div className="flex items-center justify-between mb-4">
@@ -376,22 +627,60 @@ export const TopIncidentsByStringAssociado: React.FC<Props> = ({ incidents, onBa
           <div className="flex gap-2">
             <button onClick={() => setTopN(5)} className="px-3 py-1 rounded bg-blue-500 text-white">Top 5</button>
             <button onClick={() => setTopN(10)} className="px-3 py-1 rounded bg-blue-500 text-white">Top 10</button>
-            <button onClick={() => setTopN(20)} className="px-3 py-1 rounded bg-blue-500 text-white">Top 20</button>
           </div>
         </div>
       </div>
-      <div className="h-[400px]">
+      <div className="h-[520px]">
         <ResponsiveContainer width="100%" height="100%">
-          <BarChart data={categoriasData}>
+          <BarChart 
+            data={categoriasData.map(cat => ({
+              ...cat,
+              name: cat.name || 'Não definido',
+            }))}
+            layout="vertical"
+            margin={{ top: 20, right: 40, left: 120, bottom: 20 }}
+            barCategoryGap={spacingCategories.barCategoryGap}
+            barGap={spacingCategories.barGap}
+          >
             <CartesianGrid strokeDasharray="3 3" />
-            <XAxis dataKey="name" angle={-45} textAnchor="end" height={100} interval={0} />
-            <YAxis />
-            <Tooltip formatter={(value: number, name: string) => [`${value} chamados`, name]} />
-            <Legend />
-            <Bar dataKey="value" name="Quantidade de Chamados" fill="#3b82f6" onClick={(_, idx) => setCategoria(categoriasData[idx].name)} cursor="pointer">
-              {categoriasData.map((entry, index) => (
+            <XAxis 
+              type="number"
+              tick={{ fontSize: 11.5, fill: '#ffffff', fontWeight: 'normal' }}
+              axisLine={{ stroke: '#ffffff' }}
+              tickLine={{ stroke: '#ffffff' }}
+            />
+            <YAxis 
+              type="category"
+              dataKey="name"
+              tick={{ fontSize: 13.5, fill: '#ffffff', fontWeight: 'normal' }}
+              width={340}
+              axisLine={{ stroke: '#ffffff' }}
+              tickLine={{ stroke: '#ffffff' }}
+              interval={0}
+            />
+            <Tooltip 
+              formatter={(value: number, name: string) => [`${value} chamados`, name]}
+              labelFormatter={(label) => `${label}`}
+            />
+            <Legend 
+              wrapperStyle={{ paddingTop: '10px' }} 
+              iconType="rect"
+            />
+            <Bar 
+              dataKey="value" 
+              name="Quantidade de Chamados" 
+              fill="#3b82f6" 
+              onClick={(_, idx) => setCategoria(categoriasData[idx].name)} 
+              cursor="pointer"
+            >
+              {categoriasData.map((_, index) => (
                 <Cell key={`cell-${index}`} fill={COLORS[index % COLORS.length]} />
               ))}
+              <LabelList
+                dataKey="value"
+                position="right"
+                style={{ fill: '#ffffff', fontSize: 12, fontWeight: 600 }}
+              />
             </Bar>
           </BarChart>
         </ResponsiveContainer>
@@ -399,7 +688,7 @@ export const TopIncidentsByStringAssociado: React.FC<Props> = ({ incidents, onBa
       {showCategorySelect && (
         <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50">
           <div className="bg-[#1E293B] rounded-lg p-6 w-full max-w-md">
-            <h2 className="text-lg font-bold mb-4">Escolha uma categoria para análise</h2>
+            <h2 className="text-lg font-medium mb-4">Escolha uma categoria para análise</h2>
             <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
               {categoriasData.map(cat => (
                 <button
@@ -425,7 +714,7 @@ export const TopIncidentsByStringAssociado: React.FC<Props> = ({ incidents, onBa
         onClose={handleCloseAIAnalysis}
         categoria={selectedCategory || ''}
         subcategoria={selectedSubcategory || undefined}
-        stringAssociado={undefined}
+        stringAssociado={selectedStringAI || undefined}
         analysis={aiAnalysis}
         loading={aiLoading}
         incidents={incidents}

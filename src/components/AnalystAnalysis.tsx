@@ -478,56 +478,10 @@ export function AnalystAnalysis({ incidents, onClose, startDate, endDate }: Anal
         </div>
 
         <div className="bg-[#1C2333] p-4 rounded-lg">
-          <h3 className="text-lg font-medium text-white mb-4">Distribuição por Analista</h3>
-          <div className="h-[400px]">
-            <ResponsiveContainer width="100%" height="100%">
-              <BarChart
-                data={analystData}
-                layout="vertical"
-                margin={{ top: 5, right: 30, left: 100, bottom: 5 }}
-              >
-                <CartesianGrid strokeDasharray="3 3" stroke="#374151" />
-                <XAxis type="number" tick={{ fill: '#9CA3AF' }} />
-                <YAxis 
-                  dataKey="name" 
-                  type="category" 
-                  tick={({ x, y, payload }) => {
-                    const analyst = analystData.find(a => a.name === payload.value);
-                    const hasCriticalPending = analyst?.criticalPending ?? 0 > 0;
-                    return (
-                      <text 
-                        x={x} 
-                        y={y} 
-                        dy={4} 
-                        textAnchor="end" 
-                        fill={hasCriticalPending ? '#FDE047' : '#9CA3AF'}
-                        fontWeight={hasCriticalPending ? 'bold' : 'normal'}
-                        style={{ cursor: 'pointer' }}
-                        onClick={() => handleAnalystClick(payload.value)}
-                      >
-                        {payload.value}
-                      </text>
-                    );
-                  }}
-                  width={120}
-                />
-                <Tooltip
-                  contentStyle={{
-                    backgroundColor: '#1F2937',
-                    border: 'none',
-                    borderRadius: '8px',
-                    color: '#fff'
-                  }}
-                />
-                <Legend />
-                <Bar dataKey="P1" name="Crítico" fill={CHART_COLORS.P1} stackId="stack" />
-                <Bar dataKey="P2" name="Alto" fill={CHART_COLORS.P2} stackId="stack" />
-                <Bar dataKey="P3" name="Médio" fill={CHART_COLORS.P3} stackId="stack" />
-                <Bar dataKey="P4" name="Baixo" fill={CHART_COLORS.P4} stackId="stack" />
-                <Bar dataKey="undefined" name="Não definido" fill={CHART_COLORS['Não definido']} stackId="stack" />
-              </BarChart>
-            </ResponsiveContainer>
-          </div>
+          <h3 className="text-lg font-medium text-white mb-1">Distribuição por Analista</h3>
+          <p className="text-sm text-gray-400">
+            Use os cartões abaixo para analisar detalhes por analista (volume, SLA, prioridades e críticos pendentes).
+          </p>
         </div>
 
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">

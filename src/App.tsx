@@ -74,6 +74,7 @@ import { Auth } from './components/Auth';
 import { logout } from './utils/authUtils';
 import { DashboardSections } from './components/DashboardSections';
 import { TopIncidentsByStringAssociado } from './components/TopIncidentsByStringAssociado';
+import { IncidentNormalization } from './components/IncidentNormalization';
 import { MonthlyVariation } from './components/MonthlyVariation';
 import { MonthlyLocationVariation } from './components/MonthlyLocationVariation';
 import { CalendarSelector } from './components/CalendarSelector';
@@ -850,14 +851,6 @@ function App() {
                 <div className="text-xs uppercase tracking-wide text-gray-400 mb-1">Navegação</div>
                 <div className="space-y-2">
                   <button
-                    onClick={() => setShowRequestDashboard(true)}
-                    className="flex items-center gap-2 px-4 py-2 bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg transition-colors shadow-sm w-full"
-                  >
-                    <FileText className="h-5 w-5" />
-                    <span>Ir para Dashboard de Requests</span>
-                    <ArrowLeft className="h-5 w-5 rotate-180" />
-                  </button>
-                  <button
                     ref={calendarButtonRef}
                     onClick={() => setShowMainCalendar((v) => !v)}
                     className="flex items-center gap-2 px-4 py-2 bg-orange-600 hover:bg-orange-700 text-white rounded-lg transition-colors shadow-sm w-full relative"
@@ -884,24 +877,15 @@ function App() {
                   )}
                 </div>
               </div>
-              <div>
-                <div className="text-xs uppercase tracking-wide text-gray-400 mb-1">Análises Backlog</div>
-                <div className="flex flex-col gap-2">
-                  <button
-                    onClick={() => setShowBacklog(true)}
-                    className="flex items-center gap-2 px-4 py-2 bg-purple-600 hover:bg-purple-700 text-white rounded-lg transition-colors shadow-sm"
-                  >
-                    <BarChart3 className="h-5 w-5" />
-                    <span>Backlog (Histórico)</span>
-                  </button>
-                  <button
-                    onClick={() => setShowBacklogIncidents(true)}
-                    className="flex items-center gap-2 px-4 py-2 bg-indigo-600 hover:bg-indigo-700 text-white rounded-lg transition-colors shadow-sm"
-                  >
-                    <BarChart3 className="h-5 w-5" />
-                    <span>Backlog (Lista de Incidentes)</span>
-                  </button>
-                </div>
+              <div className="flex flex-col justify-end">
+                <button
+                  onClick={() => setShowRequestDashboard(true)}
+                  className="flex items-center gap-2 px-4 py-2 bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg transition-colors shadow-sm w-full md:w-auto md:ml-auto"
+                >
+                  <FileText className="h-5 w-5" />
+                  <span>Ir para Dashboard de Requests</span>
+                  <ArrowLeft className="h-5 w-5 rotate-180" />
+                </button>
               </div>
             </div>
 
@@ -1054,6 +1038,13 @@ function App() {
                 incidents={filteredIncidents}
                 onBack={() => setActiveSection('')}
                 onShowIncidentDetails={setSelectedIncident}
+              />
+            )}
+
+            {activeSection === 'incident-normalization' && (
+              <IncidentNormalization
+                onClose={() => setActiveSection('')}
+                onApply={handleIncidentsLoaded}
               />
             )}
 

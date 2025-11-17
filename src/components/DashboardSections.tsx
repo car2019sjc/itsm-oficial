@@ -16,7 +16,8 @@ import {
   BarChart2,
   Users2,
   X,
-  Calendar
+  Calendar,
+  Sparkles
 } from 'lucide-react';
 import { AssociatedIndicatorsAnalysis } from './AssociatedIndicatorsAnalysis';
 import { WeekendIncidentsAnalysis } from './WeekendIncidentsAnalysis';
@@ -132,6 +133,13 @@ export function DashboardSections({
           icon: BarChart2,
           sectionKey: "top-string-associado",
           onClick: () => handleSectionClick("top-string-associado")
+        },
+        {
+          title: "Normalização de Incidentes",
+          description: "Refine planilhas e associe Strings/Analistas",
+          icon: Sparkles,
+          sectionKey: "incident-normalization",
+          onClick: () => handleSectionClick("incident-normalization")
         },
         {
           title: "Chamados em Fins de Semana",
